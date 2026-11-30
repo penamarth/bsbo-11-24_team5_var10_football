@@ -21,8 +21,8 @@ class Program
 
         EventRepository eventRepo = new();
         PassRepository passRepo = new();
-        SberbankAdapter bank = new();
-        TurnstileAdapter turnstiles = new();
+        SberbankApiAdapter bank = new();
+        TurnstileApiAdapter turnstiles = new();
 
         FTS fts = new(passRepo, eventRepo, bank, turnstiles);
         await fts.run();
