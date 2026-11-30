@@ -11,6 +11,7 @@ public class EventRepository
     private List<Event> events = new();
     private List<StadiumMap> stadiumMaps = new();
     private Dictionary<(int MatchId, int SeatId), int> bookingDeadlines = new();
+    private int nextSeatId = 1;
 
     public List<Event> getEvents()
     {
@@ -48,7 +49,24 @@ public class EventRepository
     {
         ConsolePanes.log($"EventRepository.createStadiumMap(map={map.name})");
         map.id = stadiumMaps.Select(m => m.id).DefaultIfEmpty(0).Max() + 1;
+        assignSeatIds(map);
         stadiumMaps.Add(map);
+    }
+
+    private void assignSeatIds(StadiumMap map)
+    {
+        ConsolePanes.log($"EventRepository.assignSeatIds(map={map.name})");
+        int maxUsedId = stadiumMaps
+            .SelectMany(m => m.seats)
+            .Select(s => s.id)
+            .DefaultIfEmpty(0)
+            .Max();
+        nextSeatId = Math.Max(nextSeatId, maxUsedId + 1);
+
+        foreach (Seat seat in map.seats)
+        {
+            seat.id = nextSeatId++;
+        }
     }
 
     public void createEvent(Event e)

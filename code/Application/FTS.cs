@@ -1132,6 +1132,7 @@ public class FTS : AnalyticsSubject
             Console.WriteLine("===== STADIUM MAP MANAGEMENT =====");
             Console.WriteLine("1. Show stadium maps");
             Console.WriteLine("2. Create a stadium map");
+            Console.WriteLine("3. Apply price patterns");
             Console.WriteLine("0. Back");
             Console.Write("> ");
 
@@ -1143,10 +1144,13 @@ public class FTS : AnalyticsSubject
                 case "2":
                     createStadiumMap();
                     break;
+                case "3":
+                    editStadiumMapPrices();
+                    break;
                 case "0":
                     return;
                 default:
-                    msg = "Only digits between 0-2";
+                    msg = "Only digits between 0-3";
                     break;
             }
         }
@@ -1166,10 +1170,33 @@ public class FTS : AnalyticsSubject
         {
             foreach (StadiumMap map in maps)
             {
-                Console.WriteLine($"Map {map.id}: {map.name} ({map.seats.Count} seats, {map.turnstiles.Count} turnstiles)");
+                int firstSeatId = map.seats.Count == 0 ? 0 : map.seats.Min(s => s.id);
+                int lastSeatId = map.seats.Count == 0 ? 0 : map.seats.Max(s => s.id);
+                double minPrice = map.seats.Count == 0 ? 0 : map.seats.Min(s => s.price);
+                double maxPrice = map.seats.Count == 0 ? 0 : map.seats.Max(s => s.price);
+                Console.WriteLine($"Map {map.id}: {map.name} ({map.seats.Count} seats, IDs {firstSeatId}-{lastSeatId}, prices {minPrice:F0}-{maxPrice:F0}, {map.turnstiles.Count} turnstiles)");
             }
         }
 
+        waitForEnter();
+    }
+
+    public void editStadiumMapPrices()
+    {
+        ConsolePanes.log("FTS.editStadiumMapPrices()");
+        StadiumMap? map = selectStadiumMap(false);
+        if (map == null)
+        {
+            return;
+        }
+
+        ConsolePanes.clearMain();
+        Console.WriteLine($"===== SEAT PRICES: {map.name} =====");
+        double minPrice = map.seats.Count == 0 ? 0 : map.seats.Min(s => s.price);
+        double maxPrice = map.seats.Count == 0 ? 0 : map.seats.Max(s => s.price);
+        Console.WriteLine($"Current prices: {minPrice:F0}-{maxPrice:F0}");
+        readAndApplyPricePatterns(map);
+        Console.WriteLine("Prices updated.");
         waitForEnter();
     }
 
@@ -1185,38 +1212,60 @@ public class FTS : AnalyticsSubject
             return null;
         }
 
-        int seatCount = Math.Max(1, readInt("Number of seats", 2));
-        double basePrice = readDouble("Base seat price", 1000);
-
+        int sectorCount = Math.Max(1, readInt("Number of sectors", 2));
         StadiumMap map = new();
         map.name = name.Trim();
-        for (int i = 1; i <= seatCount; i++)
-        {
-            map.seats.Add(new Seat(i, i / 4 + 1, i % 4 + 1, i, basePrice));
-        }
-        map.turnstiles.Add(1);
 
+        for (int sector = 1; sector <= sectorCount; sector++)
+        {
+            int rowCount = Math.Max(1, readInt($"Rows in sector {sector}", 4));
+            int seatsPerRow = Math.Max(1, readInt($"Seats per row in sector {sector}", 8));
+            for (int row = 1; row <= rowCount; row++)
+            {
+                for (int column = 1; column <= seatsPerRow; column++)
+                {
+                    map.seats.Add(new Seat(0, sector, row, column, 0));
+                }
+            }
+        }
+
+        double basePrice = Math.Max(0, readDouble("Base seat price", 1000));
+        foreach (Seat seat in map.seats)
+        {
+            seat.price = basePrice;
+        }
+
+        readAndApplyPricePatterns(map);
+
+        map.turnstiles.Add(1);
         eventRepo.createStadiumMap(map);
-        Console.WriteLine($"Stadium map created with ID {map.id}.");
+        Console.WriteLine($"Stadium map created with ID {map.id} ({map.seats.Count} seats).");
         return map;
     }
 
-    public StadiumMap? selectStadiumMap()
+    public StadiumMap? selectStadiumMap(bool allowCreate = true)
     {
-        ConsolePanes.log("FTS.selectStadiumMap()");
+        ConsolePanes.log($"FTS.selectStadiumMap(allowCreate={allowCreate})");
 
         for (; ; )
         {
             List<StadiumMap> maps = eventRepo.getStadiumMaps();
             ConsolePanes.clearMain();
             Console.WriteLine("===== SELECT STADIUM MAP =====");
+            if (maps.Count == 0)
+            {
+                Console.WriteLine("No stadium maps are available.");
+            }
 
             foreach (StadiumMap availableMap in maps)
             {
                 Console.WriteLine($"{availableMap.id}. {availableMap.name} ({availableMap.seats.Count} seats)");
             }
 
-            Console.WriteLine("0. Create a new stadium map");
+            if (allowCreate)
+            {
+                Console.WriteLine("0. Create a new stadium map");
+            }
             Console.Write("Select a stadium map ID (or press Enter to cancel): ");
             string? input = Console.ReadLine();
             if (string.IsNullOrWhiteSpace(input))
@@ -1231,7 +1280,7 @@ public class FTS : AnalyticsSubject
                 continue;
             }
 
-            if (mapId == 0)
+            if (allowCreate && mapId == 0)
             {
                 StadiumMap? created = createStadiumMap();
                 if (created != null)
@@ -1473,6 +1522,162 @@ public class FTS : AnalyticsSubject
         string? input = Console.ReadLine();
         return double.TryParse(input, System.Globalization.NumberStyles.Any,
             System.Globalization.CultureInfo.InvariantCulture, out double value) ? value : fallback;
+    }
+
+    private static void readAndApplyPricePatterns(StadiumMap map)
+    {
+        printPricePatternHelp();
+        for (; ; )
+        {
+            Console.Write("Price patterns (blank to finish): ");
+            string? patternText = Console.ReadLine();
+            if (string.IsNullOrWhiteSpace(patternText))
+            {
+                break;
+            }
+
+            if (!applyPricePatterns(map, patternText))
+            {
+                Console.WriteLine("Invalid price patterns. Use the examples above.");
+                continue;
+            }
+
+            Console.WriteLine("Price patterns applied.");
+        }
+    }
+
+    private static void printPricePatternHelp()
+    {
+        Console.WriteLine("Price patterns are comma-separated; later patterns override earlier ones.");
+        Console.WriteLine("Forms: row=price | sector:[row]=price | [[sectorFrom]-[sectorTo]:][rowFrom]-[rowTo]=price");
+        Console.WriteLine("Examples: 1=2000,2=1000 | 2:1=1500 | 1-3=2000,4-=1000 | 2-4:1-3=2200");
+    }
+
+    private static bool applyPricePatterns(StadiumMap map, string text)
+    {
+        ConsolePanes.log("FTS.applyPricePatterns()");
+        string[] parts = text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (parts.Length == 0)
+        {
+            return false;
+        }
+
+        List<(int? SectorFrom, int? SectorTo, int RowFrom, int RowTo, double Price)> patterns = new();
+        foreach (string part in parts)
+        {
+            if (!tryParsePricePattern(part, out (int? SectorFrom, int? SectorTo, int RowFrom, int RowTo, double Price) pattern))
+            {
+                return false;
+            }
+            patterns.Add(pattern);
+        }
+
+        foreach (var pattern in patterns)
+        {
+            foreach (Seat seat in map.seats)
+            {
+                bool inSector = (!pattern.SectorFrom.HasValue || seat.sector >= pattern.SectorFrom.Value)
+                    && (!pattern.SectorTo.HasValue || seat.sector <= pattern.SectorTo.Value);
+                bool inRows = seat.row >= pattern.RowFrom && seat.row <= pattern.RowTo;
+                if (inSector && inRows)
+                {
+                    seat.price = pattern.Price;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private static bool tryParsePricePattern(string text,
+        out (int? SectorFrom, int? SectorTo, int RowFrom, int RowTo, double Price) pattern)
+    {
+        pattern = (null, null, 1, int.MaxValue, 0);
+        string[] parts = text.Split('=', StringSplitOptions.TrimEntries);
+        if (parts.Length != 2
+            || !double.TryParse(parts[1], System.Globalization.NumberStyles.Any,
+                System.Globalization.CultureInfo.InvariantCulture, out double price)
+            || price < 0)
+        {
+            return false;
+        }
+
+        string selector = parts[0];
+        int? sectorFrom = null;
+        int? sectorTo = null;
+        string rowSelector = selector;
+
+        int colon = selector.IndexOf(':');
+        if (colon >= 0)
+        {
+            string sectorSelector = selector[..colon].Trim();
+            rowSelector = selector[(colon + 1)..].Trim();
+            if (sectorSelector.Length > 0)
+            {
+                if (!tryParsePriceRange(sectorSelector, out int? parsedSectorFrom, out int? parsedSectorTo))
+                {
+                    return false;
+                }
+                sectorFrom = parsedSectorFrom ?? 1;
+                sectorTo = parsedSectorTo ?? int.MaxValue;
+            }
+        }
+
+        if (!tryParsePriceRange(rowSelector, out int? parsedRowFrom, out int? parsedRowTo))
+        {
+            return false;
+        }
+
+        int rowFrom = parsedRowFrom ?? 1;
+        int rowTo = parsedRowTo ?? int.MaxValue;
+        if (rowTo < rowFrom)
+        {
+            return false;
+        }
+
+        pattern = (sectorFrom, sectorTo, rowFrom, rowTo, price);
+        return true;
+    }
+
+    private static bool tryParsePriceRange(string text, out int? from, out int? to)
+    {
+        from = null;
+        to = null;
+        string value = text.Trim();
+        if (value.Length == 0)
+        {
+            return true;
+        }
+
+        int dash = value.IndexOf('-');
+        if (dash < 0)
+        {
+            if (!int.TryParse(value, out int single) || single < 1)
+            {
+                return false;
+            }
+            from = single;
+            to = single;
+            return true;
+        }
+
+        int fromValue = 1;
+        string fromText = value[..dash].Trim();
+        if (fromText.Length > 0 && (!int.TryParse(fromText, out fromValue) || fromValue < 1))
+        {
+            return false;
+        }
+
+        int toValue = int.MaxValue;
+        string toText = value[(dash + 1)..].Trim();
+        if (toText.Length > 0 && (!int.TryParse(toText, out toValue) || toValue < 1))
+        {
+            return false;
+        }
+
+        from = fromValue;
+        to = toValue;
+        return true;
     }
 
     private static int readTimestamp(string prompt, int fallback)
