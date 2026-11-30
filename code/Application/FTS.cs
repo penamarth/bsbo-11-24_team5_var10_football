@@ -146,7 +146,7 @@ public class FTS : AnalyticsSubject
     {
         ConsolePanes.log("FTS.selectEntryMatch()");
 
-        List<Match> matches = eventRepo.getEvents().SelectMany(e => e.getChildren().OfType<Match>()).ToList();
+        List<Match> matches = eventRepo.getAllMatches();
         ConsolePanes.clearMain();
 
         if (matches.Count == 0)
@@ -348,7 +348,7 @@ public class FTS : AnalyticsSubject
         ConsolePanes.log($"FTS.selectMatch(eventId={ev.getId()})");
 
         int now = (int)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        List<Match> openMatches = ev.getChildren().OfType<Match>()
+        List<Match> openMatches = ev.getAllMatches()
             .Where(m => m.getEndTimestamp() > now)
             .ToList();
 
@@ -609,6 +609,34 @@ public class FTS : AnalyticsSubject
         return DateTimeOffset.FromUnixTimeSeconds(unixTimestamp).ToString("dd.MM.yyyy HH:mm");
     }
 
+    private static void printEventTree(EventComponent component, int depth)
+    {
+        string indent = new string(' ', depth * 2);
+        if (component is Event e)
+        {
+            Console.WriteLine($"{indent}Event {e.getId()}: {e.getName()} ({formatDate(e.getStartTimestamp())} - {formatDate(e.getEndTimestamp())})");
+            foreach (EventComponent child in e.getChildren())
+            {
+                printEventTree(child, depth + 1);
+            }
+        }
+        else if (component is Match match)
+        {
+            Console.WriteLine($"{indent}Match {match.getId()}: {match.getName()} ({formatDate(match.getStartTimestamp())})");
+            Console.WriteLine($"{indent}  Stadium map {match.stadiumMap.id}: {match.stadiumMap.name} ({match.stadiumMap.seats.Count} seats)");
+        }
+    }
+
+    private static void printEventOptions(Event e, int depth)
+    {
+        string indent = new string(' ', depth * 2);
+        Console.WriteLine($"{indent}{e.getId()}. {e.getName()}");
+        foreach (Event nested in e.getChildren().OfType<Event>())
+        {
+            printEventOptions(nested, depth + 1);
+        }
+    }
+
     private static void pause()
     {
         ConsolePanes.log("FTS.pause()");
@@ -830,10 +858,10 @@ public class FTS : AnalyticsSubject
     {
         ConsolePanes.log("FTS.manageAnalytics()");
 
-        List<Event> events = eventRepo.getEvents()
+        List<Event> events = eventRepo.getAllEvents()
             .Where(e =>
             {
-                HashSet<int> matchIds = e.getChildren().OfType<Match>().Select(m => m.getId()).ToHashSet();
+                HashSet<int> matchIds = e.getAllMatches().Select(m => m.getId()).ToHashSet();
                 return passRepo.getPassesWithFilter(p => passRepo.coversAnyMatch(p, matchIds)).Count > 0;
             })
             .ToList();
@@ -870,7 +898,7 @@ public class FTS : AnalyticsSubject
 
         analyticsEvent = e;
         analyticsReport = null;
-        HashSet<int> matchIds = e.getChildren().OfType<Match>().Select(m => m.getId()).ToHashSet();
+        HashSet<int> matchIds = e.getAllMatches().Select(m => m.getId()).ToHashSet();
         analyticsPasses = passRepo.getPassesWithFilter(p => passRepo.coversAnyMatch(p, matchIds));
 
         Console.WriteLine($"Event: {e.getName()}");
@@ -926,7 +954,7 @@ public class FTS : AnalyticsSubject
                 continue;
             }
 
-            HashSet<int> matchIds = e.getChildren().OfType<Match>().Select(m => m.getId()).ToHashSet();
+            HashSet<int> matchIds = e.getAllMatches().Select(m => m.getId()).ToHashSet();
             if (!passRepo.coversAnyMatch(changedPass, matchIds))
             {
                 continue;
@@ -980,7 +1008,7 @@ public class FTS : AnalyticsSubject
     {
         ConsolePanes.log("FTS.getAvailableEvents()");
         int now = (int)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        return eventRepo.getEvents().Where(e => e.getEndTimestamp() > now).ToList();
+        return eventRepo.getAllEvents().Where(e => e.getEndTimestamp() > now).ToList();
     }
 
     public StadiumMap? getSeatMap(int matchId)
@@ -1018,12 +1046,14 @@ public class FTS : AnalyticsSubject
 
             Console.WriteLine("===== EVENT MANAGEMENT =====");
             Console.WriteLine("1. Show events and matches");
-            Console.WriteLine("2. Create an event");
-            Console.WriteLine("3. Stadium maps");
-            Console.WriteLine("4. Create a match");
-            Console.WriteLine("5. Update an event");
+            Console.WriteLine("2. Create an event or subevent");
+            Console.WriteLine("3. Update an event or subevent");
+            Console.WriteLine("4. Delete an event or subevent");
+            Console.WriteLine("5. Create a match");
             Console.WriteLine("6. Update a match");
-            Console.WriteLine("7. Change a seat status");
+            Console.WriteLine("7. Delete a match");
+            Console.WriteLine("8. Stadium maps");
+            Console.WriteLine("9. Change a seat status");
             Console.WriteLine("0. Back");
             Console.Write("> ");
 
@@ -1036,24 +1066,30 @@ public class FTS : AnalyticsSubject
                     createEvent();
                     break;
                 case "3":
-                    manageStadiumMaps();
+                    updateEvent();
                     break;
                 case "4":
-                    createMatch();
+                    deleteEvent();
                     break;
                 case "5":
-                    updateEvent();
+                    createMatch();
                     break;
                 case "6":
                     updateMatch();
                     break;
                 case "7":
+                    deleteMatch();
+                    break;
+                case "8":
+                    manageStadiumMaps();
+                    break;
+                case "9":
                     updateSeat();
                     break;
                 case "0":
                     return;
                 default:
-                    msg = "Only digits between 0-7";
+                    msg = "Only digits between 0-9";
                     break;
             }
         }
@@ -1072,15 +1108,7 @@ public class FTS : AnalyticsSubject
 
         foreach (Event e in events)
         {
-            Console.WriteLine($"Event {e.getId()}: {e.getName()} ({formatDate(e.getStartTimestamp())} - {formatDate(e.getEndTimestamp())})");
-            foreach (EventComponent child in e.getChildren())
-            {
-                if (child is Match match)
-                {
-                    Console.WriteLine($"  Match {match.getId()}: {match.getName()} ({formatDate(match.getStartTimestamp())})");
-                    Console.WriteLine($"    Stadium map {match.stadiumMap.id}: {match.stadiumMap.name} ({match.stadiumMap.seats.Count} seats)");
-                }
-            }
+            printEventTree(e, 0);
         }
 
         waitForEnter();
@@ -1098,9 +1126,33 @@ public class FTS : AnalyticsSubject
             return null;
         }
 
-        int now = (int)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        int start = readTimestamp("Start (yyyy-MM-dd HH:mm)", now);
-        int end = readTimestamp("End (yyyy-MM-dd HH:mm)", start + 7 * 24 * 3600);
+        List<Event> events = eventRepo.getAllEvents();
+        if (events.Count > 0)
+        {
+            Console.WriteLine("Existing events (enter an ID to create a subevent):");
+            foreach (Event root in eventRepo.getEvents())
+            {
+                printEventOptions(root, 0);
+            }
+        }
+
+        Console.Write("Parent event ID (blank for a root event): ");
+        string? parentInput = Console.ReadLine();
+        int? parentId = null;
+        if (!string.IsNullOrWhiteSpace(parentInput))
+        {
+            if (!int.TryParse(parentInput.Trim(), out int parsedParentId)
+                || eventRepo.findEventById(parsedParentId) == null)
+            {
+                Console.WriteLine("Parent event not found.");
+                waitForEnter();
+                return null;
+            }
+            parentId = parsedParentId;
+        }
+
+        int start = readTimestamp("Start (yyyy-MM-dd HH:mm)", defaultStartTimestamp());
+        int end = readTimestamp("End (yyyy-MM-dd HH:mm)", defaultEventEndTimestamp(start));
         if (end <= start)
         {
             Console.WriteLine("The end must be after the start.");
@@ -1109,8 +1161,14 @@ public class FTS : AnalyticsSubject
         }
 
         Event created = new(0, name.Trim(), start, end);
-        eventRepo.createEvent(created);
-        Console.WriteLine($"Event created with ID {created.getId()}.");
+        if (!eventRepo.createEvent(created, parentId))
+        {
+            Console.WriteLine("Parent event not found.");
+            waitForEnter();
+            return null;
+        }
+
+        Console.WriteLine($"{(parentId.HasValue ? "Subevent" : "Event")} created with ID {created.getId()}.");
         waitForEnter();
         return created;
     }
@@ -1307,7 +1365,7 @@ public class FTS : AnalyticsSubject
         ConsolePanes.log("FTS.createMatch()");
         ConsolePanes.clearMain();
 
-        List<Event> events = eventRepo.getEvents();
+        List<Event> events = eventRepo.getAllEvents();
         if (events.Count == 0)
         {
             Console.WriteLine("Create an event first.");
@@ -1315,9 +1373,9 @@ public class FTS : AnalyticsSubject
             return null;
         }
 
-        foreach (Event e in events)
+        foreach (Event root in eventRepo.getEvents())
         {
-            Console.WriteLine($"{e.getId()}. {e.getName()}");
+            printEventOptions(root, 0);
         }
 
         Event? ev = eventRepo.findEventById(readInt("Event ID", events[0].getId()));
@@ -1336,9 +1394,8 @@ public class FTS : AnalyticsSubject
         }
 
         double coefficient = readDouble("Price coefficient", 1.0);
-        int now = (int)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        int start = readTimestamp("Start (yyyy-MM-dd HH:mm)", now);
-        int end = readTimestamp("End (yyyy-MM-dd HH:mm)", start + 3 * 3600);
+        int start = readTimestamp("Start (yyyy-MM-dd HH:mm)", defaultStartTimestamp());
+        int end = readTimestamp("End (yyyy-MM-dd HH:mm)", defaultMatchEndTimestamp(start));
         if (end <= start)
         {
             Console.WriteLine("The end must be after the start.");
@@ -1367,7 +1424,7 @@ public class FTS : AnalyticsSubject
         ConsolePanes.log("FTS.updateEvent()");
         ConsolePanes.clearMain();
 
-        List<Event> events = eventRepo.getEvents();
+        List<Event> events = eventRepo.getAllEvents();
         if (events.Count == 0)
         {
             Console.WriteLine("No events are available.");
@@ -1375,9 +1432,9 @@ public class FTS : AnalyticsSubject
             return false;
         }
 
-        foreach (Event e in events)
+        foreach (Event root in eventRepo.getEvents())
         {
-            Console.WriteLine($"{e.getId()}. {e.getName()}");
+            printEventOptions(root, 0);
         }
 
         Event? current = eventRepo.findEventById(readInt("Event ID", events[0].getId()));
@@ -1391,6 +1448,12 @@ public class FTS : AnalyticsSubject
         string name = readText("New name", current.getName());
         int start = readTimestamp("New start (yyyy-MM-dd HH:mm)", current.getStartTimestamp());
         int end = readTimestamp("New end (yyyy-MM-dd HH:mm)", current.getEndTimestamp());
+        if (end <= start)
+        {
+            Console.WriteLine("The end must be after the start.");
+            waitForEnter();
+            return false;
+        }
 
         Event updated = new(current.getId(), name, start, end);
         bool result = eventRepo.updateEvent(current.getId(), updated);
@@ -1404,7 +1467,7 @@ public class FTS : AnalyticsSubject
         ConsolePanes.log("FTS.updateMatch()");
         ConsolePanes.clearMain();
 
-        List<Match> matches = eventRepo.getEvents().SelectMany(e => e.getChildren().OfType<Match>()).ToList();
+        List<Match> matches = eventRepo.getAllMatches();
         if (matches.Count == 0)
         {
             Console.WriteLine("No matches are available.");
@@ -1429,6 +1492,12 @@ public class FTS : AnalyticsSubject
         double coefficient = readDouble("New price coefficient", current.priceCoefficient);
         int start = readTimestamp("New start (yyyy-MM-dd HH:mm)", current.getStartTimestamp());
         int end = readTimestamp("New end (yyyy-MM-dd HH:mm)", current.getEndTimestamp());
+        if (end <= start)
+        {
+            Console.WriteLine("The end must be after the start.");
+            waitForEnter();
+            return false;
+        }
 
         Match updated = new(current.getId(), name, coefficient, current.stadiumMap.clone(), start, end);
         updated.seatStatuses = new Dictionary<int, SeatStatus>(current.seatStatuses);
@@ -1439,12 +1508,94 @@ public class FTS : AnalyticsSubject
         return result;
     }
 
+    public bool deleteEvent()
+    {
+        ConsolePanes.log("FTS.deleteEvent()");
+        ConsolePanes.clearMain();
+
+        List<Event> events = eventRepo.getAllEvents();
+        if (events.Count == 0)
+        {
+            Console.WriteLine("No events are available.");
+            waitForEnter();
+            return false;
+        }
+
+        foreach (Event root in eventRepo.getEvents())
+        {
+            printEventOptions(root, 0);
+        }
+
+        Event? current = eventRepo.findEventById(readInt("Event ID to delete", events[0].getId()));
+        if (current == null)
+        {
+            Console.WriteLine("Event not found.");
+            waitForEnter();
+            return false;
+        }
+
+        Console.WriteLine($"Delete '{current.getName()}' and all its children? [y/N]");
+        string? confirmation = Console.ReadLine();
+        if (!string.Equals(confirmation, "y", StringComparison.OrdinalIgnoreCase))
+        {
+            Console.WriteLine("Deletion cancelled.");
+            waitForEnter();
+            return false;
+        }
+
+        bool result = eventRepo.deleteEvent(current.getId());
+        Console.WriteLine(result ? "Event deleted." : "Event deletion failed.");
+        waitForEnter();
+        return result;
+    }
+
+    public bool deleteMatch()
+    {
+        ConsolePanes.log("FTS.deleteMatch()");
+        ConsolePanes.clearMain();
+
+        List<Match> matches = eventRepo.getAllMatches();
+        if (matches.Count == 0)
+        {
+            Console.WriteLine("No matches are available.");
+            waitForEnter();
+            return false;
+        }
+
+        foreach (Match m in matches)
+        {
+            Console.WriteLine($"{m.getId()}. {m.getName()}");
+        }
+
+        Match? current = eventRepo.findMatchById(readInt("Match ID to delete", matches[0].getId()));
+        if (current == null)
+        {
+            Console.WriteLine("Match not found.");
+            waitForEnter();
+            return false;
+        }
+
+        Console.WriteLine($"Delete match '{current.getName()}'? [y/N]");
+        string? confirmation = Console.ReadLine();
+        if (!string.Equals(confirmation, "y", StringComparison.OrdinalIgnoreCase))
+        {
+            Console.WriteLine("Deletion cancelled.");
+            waitForEnter();
+            return false;
+        }
+
+        bool result = eventRepo.deleteMatch(current.getId());
+        Console.WriteLine(result ? "Match deleted." : "Match deletion failed.");
+        waitForEnter();
+        return result;
+    }
+
     public bool updateSeat()
     {
         ConsolePanes.log("FTS.updateSeat()");
         ConsolePanes.clearMain();
 
-        List<Match> matches = eventRepo.getEvents().SelectMany(e => e.getChildren().OfType<Match>()).ToList();
+        List<Match> matches = eventRepo.getAllMatches();
         if (matches.Count == 0)
         {
             Console.WriteLine("No matches are available.");
@@ -1680,6 +1831,28 @@ public class FTS : AnalyticsSubject
         return true;
     }
 
+    private static int defaultStartTimestamp()
+    {
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        DateTimeOffset start = new(now.Year, now.Month, now.Day, now.Hour, 0, 0, TimeSpan.Zero);
+        return (int)start.ToUnixTimeSeconds();
+    }
+
+    private static int defaultEventEndTimestamp(int start)
+    {
+        DateTimeOffset date = DateTimeOffset.FromUnixTimeSeconds(start);
+        DateTimeOffset end = new(date.Year, date.Month,
+            DateTime.DaysInMonth(date.Year, date.Month), 23, 59, 0, TimeSpan.Zero);
+        return (int)end.ToUnixTimeSeconds();
+    }
+
+    private static int defaultMatchEndTimestamp(int start)
+    {
+        DateTimeOffset date = DateTimeOffset.FromUnixTimeSeconds(start);
+        DateTimeOffset end = new(date.Year, date.Month, date.Day, 23, 59, 0, TimeSpan.Zero);
+        return (int)end.ToUnixTimeSeconds();
+    }
+
     private static int readTimestamp(string prompt, int fallback)
     {
         string defaultValue = DateTimeOffset.FromUnixTimeSeconds(fallback).ToString("yyyy-MM-dd HH:mm");
@@ -1725,7 +1898,7 @@ public class FTS : AnalyticsSubject
             return;
         }
 
-        HashSet<int> matchIds = e.getChildren().OfType<Match>().Select(m => m.getId()).ToHashSet();
+        HashSet<int> matchIds = e.getAllMatches().Select(m => m.getId()).ToHashSet();
         List<Pass> passes = passRepo.getPassesWithFilter(p => passRepo.coversAnyMatch(p, matchIds));
         int ticketsSold = passes.Count(p => !p.isRefunded);
         double revenue = passes.Where(p => !p.isRefunded).Sum(p => p.price);

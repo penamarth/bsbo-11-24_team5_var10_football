@@ -19,7 +19,7 @@ public class SubscriptionPurchaseStrategy : PurchaseStrategy
     {
         ConsolePanes.log($"SubscriptionPurchaseStrategy.getMatches(eventId={ev.getId()})");
         int now = (int)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        return ev.getChildren().OfType<Match>()
+        return ev.getAllMatches()
             .Where(m => m.getEndTimestamp() > now)
             .ToList();
     }

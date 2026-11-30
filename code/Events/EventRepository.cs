@@ -19,10 +19,35 @@ public class EventRepository
         return events;
     }
 
+    public List<Event> getAllEvents()
+    {
+        ConsolePanes.log("EventRepository.getAllEvents()");
+        return events.SelectMany(e => e.getAllEvents()).ToList();
+    }
+
+    public List<Match> getAllMatches()
+    {
+        ConsolePanes.log("EventRepository.getAllMatches()");
+        return events.SelectMany(e => e.getAllMatches()).ToList();
+    }
+
     public Event? findEventById(int id)
     {
         ConsolePanes.log($"EventRepository.findEventById(id={id})");
-        return events.FirstOrDefault(e => e.id == id);
+        foreach (Event root in events)
+        {
+            if (root.getId() == id)
+            {
+                return root;
+            }
+
+            Event? found = root.findEventById(id);
+            if (found != null)
+            {
+                return found;
+            }
+        }
+        return null;
     }
 
     public Match? findMatchById(int id)
@@ -69,11 +94,118 @@ public class EventRepository
         }
     }
 
-    public void createEvent(Event e)
+    public bool createEvent(Event e, int? parentId = null)
     {
-        ConsolePanes.log($"EventRepository.createEvent(e={e.getName()})");
-        e.id = events.Count + 1;
-        events.Add(e);
+        ConsolePanes.log($"EventRepository.createEvent(e={e.getName()}, parentId={parentId})");
+
+        Event? parent = null;
+        if (parentId.HasValue)
+        {
+            parent = findEventById(parentId.Value);
+            if (parent == null)
+            {
+                return false;
+            }
+        }
+
+        e.id = getAllEvents().Select(ev => ev.getId()).DefaultIfEmpty(0).Max() + 1;
+        if (parent == null)
+        {
+            events.Add(e);
+        }
+        else
+        {
+            parent.addChild(e);
+        }
+        return true;
+    }
+
+    public bool deleteEvent(int id)
+    {
+        ConsolePanes.log($"EventRepository.deleteEvent(id={id})");
+        Event? target = findEventById(id);
+        if (target == null)
+        {
+            return false;
+        }
+
+        Event? parent = findParentOfEvent(id);
+        return parent != null ? parent.removeChild(id) : events.Remove(target);
+    }
+
+    public bool deleteMatch(int id)
+    {
+        ConsolePanes.log($"EventRepository.deleteMatch(id={id})");
+        Match? target = findMatchById(id);
+        if (target == null)
+        {
+            return false;
+        }
+
+        Event? parent = findParentOfMatch(id);
+        return parent != null && parent.removeChild(id);
+    }
+
+    private Event? findParentOfEvent(int id)
+    {
+        foreach (Event root in events)
+        {
+            Event? parent = findParentOfEvent(root, id);
+            if (parent != null)
+            {
+                return parent;
+            }
+        }
+        return null;
+    }
+
+    private Event? findParentOfEvent(Event current, int id)
+    {
+        if (current.children.OfType<Event>().Any(e => e.getId() == id))
+        {
+            return current;
+        }
+
+        foreach (Event nested in current.children.OfType<Event>())
+        {
+            Event? parent = findParentOfEvent(nested, id);
+            if (parent != null)
+            {
+                return parent;
+            }
+        }
+        return null;
+    }
+
+    private Event? findParentOfMatch(int id)
+    {
+        foreach (Event root in events)
+        {
+            Event? parent = findParentOfMatch(root, id);
+            if (parent != null)
+            {
+                return parent;
+            }
+        }
+        return null;
+    }
+
+    private Event? findParentOfMatch(Event current, int id)
+    {
+        if (current.children.OfType<Match>().Any(m => m.getId() == id))
+        {
+            return current;
+        }
+
+        foreach (Event nested in current.children.OfType<Event>())
+        {
+            Event? parent = findParentOfMatch(nested, id);
+            if (parent != null)
+            {
+                return parent;
+            }
+        }
+        return null;
     }
 
     public bool createMatch(int eventId, Match match)
@@ -85,9 +217,7 @@ public class EventRepository
             return false;
         }
 
-        match.id = events
-            .SelectMany(ev => ev.getChildren())
-            .OfType<Match>()
+        match.id = getAllMatches()
             .Select(m => m.id)
             .DefaultIfEmpty(0)
             .Max() + 1;
@@ -179,9 +309,7 @@ public class EventRepository
             return false;
         }
 
-        e.id = id;
         e.name = newEvent.getName();
-        e.children = newEvent.getChildren();
         e.startTimestamp = newEvent.getStartTimestamp();
         e.endTimestamp = newEvent.getEndTimestamp();
 
