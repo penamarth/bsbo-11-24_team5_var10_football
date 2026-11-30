@@ -20,6 +20,7 @@ public class FTS : AnalyticsSubject
     private EventRepository eventRepo;
     private IBankAdapter bank;
     private ITurnstileAdapter turnstiles;
+    private EmailService emailService;
     private List<AnalyticsObserver> reports = new();
     private Event? analyticsEvent;
     private List<Pass> analyticsPasses = new();
@@ -27,13 +28,15 @@ public class FTS : AnalyticsSubject
 
     private const int BookingTimeoutSeconds = 300;
 
-    public FTS(PassRepository passRepo, EventRepository eventRepo, IBankAdapter bank, ITurnstileAdapter turnstiles)
+    public FTS(PassRepository passRepo, EventRepository eventRepo, IBankAdapter bank,
+        ITurnstileAdapter turnstiles, EmailService emailService)
     {
         ConsolePanes.log("FTS.create()");
         this.passRepo = passRepo;
         this.eventRepo = eventRepo;
         this.bank = bank;
         this.turnstiles = turnstiles;
+        this.emailService = emailService;
         passRepo.PassChanged += refreshReports;
     }
 
@@ -509,7 +512,7 @@ public class FTS : AnalyticsSubject
     {
         ConsolePanes.log($"FTS.sendTicketEmail(passId={pass.id})");
         string text = purchaseText(pass) + "\n" + receiptText(pass);
-        await sendEmail(pass.email, text);
+        await emailService.sendEmail(pass.email, text);
     }
 
     public void showPurchaseConfirmation(Pass pass)
@@ -774,7 +777,7 @@ public class FTS : AnalyticsSubject
         ConsolePanes.log($"FTS.giveReceipt(passId={pass.id})");
 
         string text = "Ticket for a refund\n" + $"Refunded: {pass.price:F2}";
-        await Task.WhenAll(sendEmail(pass.email, text), printReceipt(text));
+        await Task.WhenAll(emailService.sendEmail(pass.email, text), printReceipt(text));
     }
 
     private async Task<bool> printReceipt(string text)
@@ -784,18 +787,6 @@ public class FTS : AnalyticsSubject
         Console.WriteLine("Printing a receipt...");
         await Task.Delay(2000);
         Console.WriteLine("===== RECEIPT =====");
-        Console.WriteLine(text);
-        Console.WriteLine("===================");
-        return true;
-    }
-
-    private async Task<bool> sendEmail(string email, string text)
-    {
-        ConsolePanes.log($"FTS.sendEmail(email={email})");
-
-        Console.WriteLine($"Sending an email to {email}...");
-        await Task.Delay(1000);
-        Console.WriteLine("====== EMAIL ======");
         Console.WriteLine(text);
         Console.WriteLine("===================");
         return true;

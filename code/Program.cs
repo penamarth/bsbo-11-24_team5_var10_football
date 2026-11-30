@@ -23,8 +23,9 @@ class Program
         PassRepository passRepo = new();
         SberbankApiAdapter bank = new();
         TurnstileApiAdapter turnstiles = new();
+        EmailService email = new();
 
-        FTS fts = new(passRepo, eventRepo, bank, turnstiles);
+        FTS fts = new(passRepo, eventRepo, bank, turnstiles, email);
         await fts.run();
     }
 }
