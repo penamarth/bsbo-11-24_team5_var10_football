@@ -1,4 +1,4 @@
-Операция: createEvent(eventName: String)
+Операция: createNewEvent(eventName: String)
 
 Ссылки: Прецеденты: Создание и редактирование мероприятия на стадионе
 
