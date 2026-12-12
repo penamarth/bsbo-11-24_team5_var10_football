@@ -29,9 +29,42 @@ public class FTS : AnalyticsSubject
         eventController = new(eventRepo, io);
     }
 
+    public Task startUseTicket()
+    {
+        ConsolePanes.log("FTS.startUseTicket()");
+        return entryController.startUseTicket();
+    }
+
+    public Task startPurchase()
+    {
+        ConsolePanes.log("FTS.startPurchase()");
+        return purchaseController.startPurchase();
+    }
+
+    public Task startRefund()
+    {
+        ConsolePanes.log("FTS.startRefund()");
+        return refundController.startRefund();
+    }
+
+    public void runAnalytics()
+    {
+        ConsolePanes.log("FTS.runAnalytics()");
+        analyticsController.runAnalytics();
+    }
+
+    public void manageEvents()
+    {
+        ConsolePanes.log("FTS.manageEvents()");
+        eventController.manageEvents();
+    }
+
     public async Task run()
     {
         ConsolePanes.log("FTS.run()");
+
+        KSO kso = new(this);
+        TurnstileClient turnstile = new(this, 1);
 
         string msg = "1-5";
         for (; ; )
@@ -51,19 +84,19 @@ public class FTS : AnalyticsSubject
             switch (ans)
             {
                 case "1":
-                    await entryController.startUseTicket();
+                    await turnstile.startUseTicket();
                     break;
                 case "2":
-                    await purchaseController.startPurchase();
+                    await kso.startPurchase();
                     break;
                 case "3":
-                    await refundController.startRefund();
+                    await kso.startRefund();
                     break;
                 case "4":
-                    analyticsController.runAnalytics();
+                    kso.runAnalytics();
                     break;
                 case "5":
-                    eventController.manageEvents();
+                    manageEvents();
                     break;
                 default:
                     msg = "Only digits between 1-5";
