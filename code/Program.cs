@@ -1,8 +1,7 @@
-﻿using FootballSystem.Application;
+using FootballSystem.Application;
 using FootballSystem.Events;
 using FootballSystem.Banking;
 using FootballSystem.Passes;
-using FootballSystem.Turnstiles;
 
 using System;
 using System.Threading.Tasks;
@@ -22,10 +21,9 @@ class Program
         EventRepository eventRepo = new();
         PassRepository passRepo = new();
         SberbankApiAdapter bank = new();
-        TurnstileApiAdapter turnstiles = new();
         EmailService email = new();
 
-        FTS fts = new(passRepo, eventRepo, bank, turnstiles, email);
+        FTS fts = new(passRepo, eventRepo, bank, email);
         await fts.run();
     }
 }

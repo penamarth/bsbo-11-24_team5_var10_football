@@ -3,7 +3,6 @@ using FootballSystem.Analytics;
 using FootballSystem.Banking;
 using FootballSystem.Events;
 using FootballSystem.Passes;
-using FootballSystem.Turnstiles;
 using FootballSystem.UI;
 
 using System;
@@ -145,29 +144,14 @@ public class AnalyticsController : AnalyticsSubject
             return null;
         }
 
-        Report report = buildReport(analyticsEvent, analyticsPasses);
+        foreach (AnalyticsObserver observer in reports.OfType<Report>().Where(r => r.eventId == analyticsEvent.getId()).ToList())
+            detach(observer);
+
+        Report report = new(analyticsEvent, analyticsPasses);
         analyticsReport = report;
-
-        Console.WriteLine(report);
-        return report;
-    }
-
-    private Report buildReport(Event e, List<Pass> passes)
-    {
-        ConsolePanes.log($"AnalyticsController.buildReport(eventId={e.getId()})");
-
-        foreach (AnalyticsObserver observer in reports.ToList())
-        {
-            if (observer is Report oldReport && oldReport.eventId == e.getId())
-            {
-                detach(observer);
-            }
-        }
-
-        Report report = new(e, passes);
         attach(report);
-        notifyObservers(e.getId());
-        report.calculateMetrics();
+        notifyObservers(analyticsEvent.getId());
+        Console.WriteLine(report);
         return report;
     }
 
@@ -178,22 +162,18 @@ public class AnalyticsController : AnalyticsSubject
         foreach (Report existingReport in reports.OfType<Report>().ToList())
         {
             Event? e = eventRepo.findEventById(existingReport.eventId);
-            if (e == null)
-            {
-                continue;
-            }
+            if (e == null) continue;
 
             HashSet<int> matchIds = e.getAllMatches().Select(m => m.getId()).ToHashSet();
-            if (!passRepo.coversAnyMatch(changedPass, matchIds))
-            {
-                continue;
-            }
+            if (!passRepo.coversAnyMatch(changedPass, matchIds)) continue;
 
-            List<Pass> passes = passRepo.getPassesWithFilter(p => passRepo.coversAnyMatch(p, matchIds));
-            Report report = buildReport(e, passes);
-            if (analyticsReport?.eventId == e.getId())
+            existingReport.setPasses(passRepo.getPassesWithFilter(p => passRepo.coversAnyMatch(p, matchIds)));
+            notifyObservers(existingReport.eventId);
+
+            if (analyticsReport?.eventId == existingReport.eventId)
             {
-                analyticsReport = report;
+                analyticsReport = existingReport;
+                analyticsPasses = passRepo.getPassesWithFilter(p => passRepo.coversAnyMatch(p, matchIds));
             }
         }
     }
@@ -243,18 +223,16 @@ public class AnalyticsController : AnalyticsSubject
         ConsolePanes.log($"AnalyticsController.notifyObservers(eventId={eventId})");
 
         Event? e = eventRepo.findEventById(eventId);
-        if (e == null)
-        {
-            return;
-        }
+        if (e == null) return;
 
         HashSet<int> matchIds = e.getAllMatches().Select(m => m.getId()).ToHashSet();
         List<Pass> passes = passRepo.getPassesWithFilter(p => passRepo.coversAnyMatch(p, matchIds));
         int ticketsSold = passes.Count(p => !p.isRefunded);
         double revenue = passes.Where(p => !p.isRefunded).Sum(p => p.price);
 
-        foreach (AnalyticsObserver observer in reports)
+        foreach (AnalyticsObserver observer in reports.ToList())
         {
+            if (observer is Report r && r.eventId != eventId) continue;
             observer.update(eventId, ticketsSold, revenue);
         }
     }

@@ -3,7 +3,6 @@ using FootballSystem.Analytics;
 using FootballSystem.Banking;
 using FootballSystem.Events;
 using FootballSystem.Passes;
-using FootballSystem.Turnstiles;
 using FootballSystem.UI;
 using FootballSystem.Utils;
 
@@ -18,78 +17,15 @@ public class EntryController
 
     private readonly PassRepository passRepo;
     private readonly EventRepository eventRepo;
-    private readonly ITurnstileAdapter turnstiles;
 
-    public EntryController(PassRepository passRepo, EventRepository eventRepo, ITurnstileAdapter turnstiles, IUserInterface io)
+    public EntryController(PassRepository passRepo, EventRepository eventRepo, IUserInterface io)
     {
         this.io = io;
         this.passRepo = passRepo;
         this.eventRepo = eventRepo;
-        this.turnstiles = turnstiles;
     }
 
-    public async Task startUseTicket()
-    {
-        ConsolePanes.log("EntryController.startUseTicket()");
-
-        Match? match = selectEntryMatch();
-        if (match == null) return;
-
-        int? passId = io.requestScan();
-        if (passId == null) return;
-
-        Pass? pass = passRepo.getPassById(passId.Value);
-        if (pass == null)
-        {
-            Console.WriteLine("Pass not found.");
-            io.waitForEnter();
-            return;
-        }
-
-        if (pass.isRefunded || !pass.checkAccess(match.getId()))
-        {
-            Console.WriteLine("Access denied: the pass is refunded, already used, or not valid for this match.");
-            io.waitForEnter();
-            return;
-        }
-
-        Seat? seat = match.stadiumMap.seats.FirstOrDefault(s => s.id == pass.seatId);
-        if (seat == null)
-        {
-            Console.WriteLine("Seat not found on the stadium map.");
-            io.waitForEnter();
-            return;
-        }
-
-        Console.WriteLine($"Pass ID:  {pass.id}");
-        Console.WriteLine($"Match:    {match.getName()} ({DateFormat.format(match.getStartTimestamp())})");
-        Console.WriteLine($"Seat:     {seat.id} (sector {seat.sector}, row {seat.row}, place {seat.column})");
-
-        int turnstileId = io.readInt("Turnstile ID", 1);
-        if (!unlockTurnstile(turnstileId))
-        {
-            Console.WriteLine("Failed to unlock the turnstile.");
-            io.waitForEnter();
-            return;
-        }
-
-        Console.Write("Press Enter after passing through...");
-        Console.ReadLine();
-
-        if (!pass.markUsed(match.getId()))
-        {
-            lockTurnstile(turnstileId);
-            Console.WriteLine("Failed to mark the pass as used.");
-            io.waitForEnter();
-            return;
-        }
-
-        lockTurnstile(turnstileId);
-        Console.WriteLine("Access granted.");
-        io.waitForEnter();
-    }
-
-    private Match? selectEntryMatch()
+    public Match? selectEntryMatch()
     {
         ConsolePanes.log("EntryController.selectEntryMatch()");
 
@@ -131,15 +67,34 @@ public class EntryController
         return match;
     }
 
-    public bool unlockTurnstile(int turnstileId)
+    public (Pass? pass, Seat? seat, string? error) validatePass(int passId, int matchId)
     {
-        ConsolePanes.log($"EntryController.unlockTurnstile(turnstileId={turnstileId})");
-        return turnstiles.unlock(turnstileId);
+        ConsolePanes.log($"EntryController.validatePass(passId={passId}, matchId={matchId})");
+
+        Pass? pass = passRepo.getPassById(passId);
+        if (pass == null)
+            return (null, null, "Pass not found.");
+
+        Match? match = eventRepo.findMatchById(matchId);
+        if (match == null)
+            return (null, null, "Match not found.");
+
+        if (pass.isRefunded || !pass.checkAccess(matchId))
+            return (null, null, "Access denied: the pass is refunded, already used, or not valid for this match.");
+
+        Seat? seat = match.stadiumMap.seats.FirstOrDefault(s => s.id == pass.seatId);
+        if (seat == null)
+            return (null, null, "Seat not found on the stadium map.");
+
+        return (pass, seat, null);
     }
 
-    public bool lockTurnstile(int turnstileId)
+    public bool registerPassage(int passId, int matchId)
     {
-        ConsolePanes.log($"EntryController.lockTurnstile(turnstileId={turnstileId})");
-        return turnstiles.@lock(turnstileId);
+        ConsolePanes.log($"EntryController.registerPassage(passId={passId}, matchId={matchId})");
+
+        Pass? pass = passRepo.getPassById(passId);
+        if (pass == null) return false;
+        return pass.markUsed(matchId);
     }
 }

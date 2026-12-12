@@ -3,7 +3,6 @@ using FootballSystem.Analytics;
 using FootballSystem.Banking;
 using FootballSystem.Events;
 using FootballSystem.Passes;
-using FootballSystem.Turnstiles;
 using FootballSystem.UI;
 
 using System;
@@ -17,22 +16,36 @@ public class FTS : AnalyticsSubject
     private readonly AnalyticsController analyticsController;
     private readonly EventController eventController;
 
+    private readonly IUserInterface io;
+
     public FTS(PassRepository passRepo, EventRepository eventRepo, IBankAdapter bank,
-        ITurnstileAdapter turnstiles, EmailService emailService)
+        EmailService emailService)
     {
         ConsolePanes.log("FTS.create()");
-        IUserInterface io = new ConsoleIO();
-        entryController = new(passRepo, eventRepo, turnstiles, io);
+        io = new ConsoleIO();
+        entryController = new(passRepo, eventRepo, io);
         purchaseController = new(passRepo, eventRepo, bank, emailService, io);
         refundController = new(passRepo, eventRepo, bank, emailService, io);
         analyticsController = new(eventRepo, passRepo, io);
         eventController = new(eventRepo, io);
     }
 
-    public Task startUseTicket()
+    public Match? selectEntryMatch()
     {
-        ConsolePanes.log("FTS.startUseTicket()");
-        return entryController.startUseTicket();
+        ConsolePanes.log("FTS.selectEntryMatch()");
+        return entryController.selectEntryMatch();
+    }
+
+    public (Pass? pass, Seat? seat, string? error) validatePass(int passId, int matchId)
+    {
+        ConsolePanes.log($"FTS.validatePass(passId={passId}, matchId={matchId})");
+        return entryController.validatePass(passId, matchId);
+    }
+
+    public bool registerPassage(int passId, int matchId)
+    {
+        ConsolePanes.log($"FTS.registerPassage(passId={passId}, matchId={matchId})");
+        return entryController.registerPassage(passId, matchId);
     }
 
     public Task startPurchase()
@@ -64,7 +77,7 @@ public class FTS : AnalyticsSubject
         ConsolePanes.log("FTS.run()");
 
         KSO kso = new(this);
-        TurnstileClient turnstile = new(this, 1);
+        TurnstileClient turnstile = new(this, io, 1);
 
         string msg = "1-5";
         for (; ; )
