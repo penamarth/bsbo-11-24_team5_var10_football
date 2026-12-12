@@ -5,20 +5,24 @@ using FootballSystem.Events;
 using FootballSystem.Passes;
 using FootballSystem.Turnstiles;
 using FootballSystem.UI;
+using FootballSystem.Utils;
 
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 
-public class EntryController : Controller
+public class EntryController
 {
+    private readonly IUserInterface io;
+
     private readonly PassRepository passRepo;
     private readonly EventRepository eventRepo;
     private readonly ITurnstileAdapter turnstiles;
 
-    public EntryController(PassRepository passRepo, EventRepository eventRepo, ITurnstileAdapter turnstiles)
+    public EntryController(PassRepository passRepo, EventRepository eventRepo, ITurnstileAdapter turnstiles, IUserInterface io)
     {
+        this.io = io;
         this.passRepo = passRepo;
         this.eventRepo = eventRepo;
         this.turnstiles = turnstiles;
@@ -31,21 +35,21 @@ public class EntryController : Controller
         Match? match = selectEntryMatch();
         if (match == null) return;
 
-        int? passId = requestScan();
+        int? passId = io.requestScan();
         if (passId == null) return;
 
         Pass? pass = passRepo.getPassById(passId.Value);
         if (pass == null)
         {
             Console.WriteLine("Pass not found.");
-            waitForEnter();
+            io.waitForEnter();
             return;
         }
 
         if (pass.isRefunded || !pass.checkAccess(match.getId()))
         {
             Console.WriteLine("Access denied: the pass is refunded, already used, or not valid for this match.");
-            waitForEnter();
+            io.waitForEnter();
             return;
         }
 
@@ -53,19 +57,19 @@ public class EntryController : Controller
         if (seat == null)
         {
             Console.WriteLine("Seat not found on the stadium map.");
-            waitForEnter();
+            io.waitForEnter();
             return;
         }
 
         Console.WriteLine($"Pass ID:  {pass.id}");
-        Console.WriteLine($"Match:    {match.getName()} ({formatDate(match.getStartTimestamp())})");
+        Console.WriteLine($"Match:    {match.getName()} ({DateFormat.format(match.getStartTimestamp())})");
         Console.WriteLine($"Seat:     {seat.id} (sector {seat.sector}, row {seat.row}, place {seat.column})");
 
-        int turnstileId = readInt("Turnstile ID", 1);
+        int turnstileId = io.readInt("Turnstile ID", 1);
         if (!unlockTurnstile(turnstileId))
         {
             Console.WriteLine("Failed to unlock the turnstile.");
-            waitForEnter();
+            io.waitForEnter();
             return;
         }
 
@@ -76,13 +80,13 @@ public class EntryController : Controller
         {
             lockTurnstile(turnstileId);
             Console.WriteLine("Failed to mark the pass as used.");
-            waitForEnter();
+            io.waitForEnter();
             return;
         }
 
         lockTurnstile(turnstileId);
         Console.WriteLine("Access granted.");
-        waitForEnter();
+        io.waitForEnter();
     }
 
     private Match? selectEntryMatch()
@@ -95,14 +99,14 @@ public class EntryController : Controller
         if (matches.Count == 0)
         {
             Console.WriteLine("No matches are available.");
-            waitForEnter();
+            io.waitForEnter();
             return null;
         }
 
         Console.WriteLine("===== MATCHES =====");
         foreach (Match m in matches)
         {
-            Console.WriteLine($"{m.getId()}. {m.getName()} ({formatDate(m.getStartTimestamp())})");
+            Console.WriteLine($"{m.getId()}. {m.getName()} ({DateFormat.format(m.getStartTimestamp())})");
         }
         Console.WriteLine("===================");
 
@@ -113,7 +117,7 @@ public class EntryController : Controller
         if (!int.TryParse(input, out int matchId))
         {
             Console.WriteLine("Invalid match ID.");
-            waitForEnter();
+            io.waitForEnter();
             return null;
         }
 
@@ -121,7 +125,7 @@ public class EntryController : Controller
         if (match == null)
         {
             Console.WriteLine("Match not found.");
-            waitForEnter();
+            io.waitForEnter();
         }
 
         return match;

@@ -5,18 +5,22 @@ using FootballSystem.Events;
 using FootballSystem.Passes;
 using FootballSystem.Turnstiles;
 using FootballSystem.UI;
+using FootballSystem.Utils;
 
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 
-public class EventController : Controller
+public class EventController
 {
+    private readonly IUserInterface io;
+
     private readonly EventRepository eventRepo;
 
-    public EventController(EventRepository eventRepo)
+    public EventController(EventRepository eventRepo, IUserInterface io)
     {
+        this.io = io;
         this.eventRepo = eventRepo;
     }
 
@@ -101,7 +105,7 @@ public class EventController : Controller
             printEventTree(e, 0);
         }
 
-        waitForEnter();
+        io.waitForEnter();
     }
 
     public Event? createEvent()
@@ -135,18 +139,18 @@ public class EventController : Controller
                 || eventRepo.findEventById(parsedParentId) == null)
             {
                 Console.WriteLine("Parent event not found.");
-                waitForEnter();
+                io.waitForEnter();
                 return null;
             }
             parentId = parsedParentId;
         }
 
-        int start = readTimestamp("Start (yyyy-MM-dd HH:mm)", defaultStartTimestamp());
-        int end = readTimestamp("End (yyyy-MM-dd HH:mm)", defaultEventEndTimestamp(start));
+        int start = io.readTimestamp("Start (yyyy-MM-dd HH:mm)", defaultStartTimestamp());
+        int end = io.readTimestamp("End (yyyy-MM-dd HH:mm)", defaultEventEndTimestamp(start));
         if (end <= start)
         {
             Console.WriteLine("The end must be after the start.");
-            waitForEnter();
+            io.waitForEnter();
             return null;
         }
 
@@ -154,12 +158,12 @@ public class EventController : Controller
         if (!eventRepo.createEvent(created, parentId))
         {
             Console.WriteLine("Parent event not found.");
-            waitForEnter();
+            io.waitForEnter();
             return null;
         }
 
         Console.WriteLine($"{(parentId.HasValue ? "Subevent" : "Event")} created with ID {created.getId()}.");
-        waitForEnter();
+        io.waitForEnter();
         return created;
     }
 
@@ -226,7 +230,7 @@ public class EventController : Controller
             }
         }
 
-        waitForEnter();
+        io.waitForEnter();
     }
 
     public void editStadiumMapPrices()
@@ -245,7 +249,7 @@ public class EventController : Controller
         Console.WriteLine($"Current prices: {minPrice:F0}-{maxPrice:F0}");
         readAndApplyPricePatterns(map);
         Console.WriteLine("Prices updated.");
-        waitForEnter();
+        io.waitForEnter();
     }
 
     public StadiumMap? createStadiumMap()
@@ -260,14 +264,14 @@ public class EventController : Controller
             return null;
         }
 
-        int sectorCount = Math.Max(1, readInt("Number of sectors", 2));
+        int sectorCount = Math.Max(1, io.readInt("Number of sectors", 2));
         StadiumMap map = new();
         map.name = name.Trim();
 
         for (int sector = 1; sector <= sectorCount; sector++)
         {
-            int rowCount = Math.Max(1, readInt($"Rows in sector {sector}", 4));
-            int seatsPerRow = Math.Max(1, readInt($"Seats per row in sector {sector}", 8));
+            int rowCount = Math.Max(1, io.readInt($"Rows in sector {sector}", 4));
+            int seatsPerRow = Math.Max(1, io.readInt($"Seats per row in sector {sector}", 8));
             for (int row = 1; row <= rowCount; row++)
             {
                 for (int column = 1; column <= seatsPerRow; column++)
@@ -277,7 +281,7 @@ public class EventController : Controller
             }
         }
 
-        double basePrice = Math.Max(0, readDouble("Base seat price", 1000));
+        double basePrice = Math.Max(0, io.readDouble("Base seat price", 1000));
         foreach (Seat seat in map.seats)
         {
             seat.price = basePrice;
@@ -324,7 +328,7 @@ public class EventController : Controller
             if (!int.TryParse(input, out int mapId))
             {
                 Console.WriteLine("Invalid stadium map ID.");
-                waitForEnter();
+                io.waitForEnter();
                 continue;
             }
 
@@ -342,7 +346,7 @@ public class EventController : Controller
             if (map == null)
             {
                 Console.WriteLine("Stadium map not found.");
-                waitForEnter();
+                io.waitForEnter();
                 continue;
             }
 
@@ -359,7 +363,7 @@ public class EventController : Controller
         if (events.Count == 0)
         {
             Console.WriteLine("Create an event first.");
-            waitForEnter();
+            io.waitForEnter();
             return null;
         }
 
@@ -368,11 +372,11 @@ public class EventController : Controller
             printEventOptions(root, 0);
         }
 
-        Event? ev = eventRepo.findEventById(readInt("Event ID", events[0].getId()));
+        Event? ev = eventRepo.findEventById(io.readInt("Event ID", events[0].getId()));
         if (ev == null)
         {
             Console.WriteLine("Event not found.");
-            waitForEnter();
+            io.waitForEnter();
             return null;
         }
 
@@ -383,13 +387,13 @@ public class EventController : Controller
             return null;
         }
 
-        double coefficient = readDouble("Price coefficient", 1.0);
-        int start = readTimestamp("Start (yyyy-MM-dd HH:mm)", defaultStartTimestamp());
-        int end = readTimestamp("End (yyyy-MM-dd HH:mm)", defaultMatchEndTimestamp(start));
+        double coefficient = io.readDouble("Price coefficient", 1.0);
+        int start = io.readTimestamp("Start (yyyy-MM-dd HH:mm)", defaultStartTimestamp());
+        int end = io.readTimestamp("End (yyyy-MM-dd HH:mm)", defaultMatchEndTimestamp(start));
         if (end <= start)
         {
             Console.WriteLine("The end must be after the start.");
-            waitForEnter();
+            io.waitForEnter();
             return null;
         }
 
@@ -397,7 +401,7 @@ public class EventController : Controller
         if (selectedMap == null)
         {
             Console.WriteLine("Match creation cancelled.");
-            waitForEnter();
+            io.waitForEnter();
             return null;
         }
 
@@ -405,7 +409,7 @@ public class EventController : Controller
         Match created = new(0, name.Trim(), coefficient, map, start, end);
         eventRepo.createMatch(ev.getId(), created);
         Console.WriteLine($"Match created with ID {created.getId()}.");
-        waitForEnter();
+        io.waitForEnter();
         return created;
     }
 
@@ -418,7 +422,7 @@ public class EventController : Controller
         if (events.Count == 0)
         {
             Console.WriteLine("No events are available.");
-            waitForEnter();
+            io.waitForEnter();
             return false;
         }
 
@@ -427,28 +431,28 @@ public class EventController : Controller
             printEventOptions(root, 0);
         }
 
-        Event? current = eventRepo.findEventById(readInt("Event ID", events[0].getId()));
+        Event? current = eventRepo.findEventById(io.readInt("Event ID", events[0].getId()));
         if (current == null)
         {
             Console.WriteLine("Event not found.");
-            waitForEnter();
+            io.waitForEnter();
             return false;
         }
 
-        string name = readText("New name", current.getName());
-        int start = readTimestamp("New start (yyyy-MM-dd HH:mm)", current.getStartTimestamp());
-        int end = readTimestamp("New end (yyyy-MM-dd HH:mm)", current.getEndTimestamp());
+        string name = io.readText("New name", current.getName());
+        int start = io.readTimestamp("New start (yyyy-MM-dd HH:mm)", current.getStartTimestamp());
+        int end = io.readTimestamp("New end (yyyy-MM-dd HH:mm)", current.getEndTimestamp());
         if (end <= start)
         {
             Console.WriteLine("The end must be after the start.");
-            waitForEnter();
+            io.waitForEnter();
             return false;
         }
 
         Event updated = new(current.getId(), name, start, end);
         bool result = eventRepo.updateEvent(current.getId(), updated);
         Console.WriteLine(result ? "Event updated." : "Event update failed.");
-        waitForEnter();
+        io.waitForEnter();
         return result;
     }
 
@@ -461,7 +465,7 @@ public class EventController : Controller
         if (matches.Count == 0)
         {
             Console.WriteLine("No matches are available.");
-            waitForEnter();
+            io.waitForEnter();
             return false;
         }
 
@@ -470,22 +474,22 @@ public class EventController : Controller
             Console.WriteLine($"{m.getId()}. {m.getName()}");
         }
 
-        Match? current = eventRepo.findMatchById(readInt("Match ID", matches[0].getId()));
+        Match? current = eventRepo.findMatchById(io.readInt("Match ID", matches[0].getId()));
         if (current == null)
         {
             Console.WriteLine("Match not found.");
-            waitForEnter();
+            io.waitForEnter();
             return false;
         }
 
-        string name = readText("New name", current.getName());
-        double coefficient = readDouble("New price coefficient", current.priceCoefficient);
-        int start = readTimestamp("New start (yyyy-MM-dd HH:mm)", current.getStartTimestamp());
-        int end = readTimestamp("New end (yyyy-MM-dd HH:mm)", current.getEndTimestamp());
+        string name = io.readText("New name", current.getName());
+        double coefficient = io.readDouble("New price coefficient", current.priceCoefficient);
+        int start = io.readTimestamp("New start (yyyy-MM-dd HH:mm)", current.getStartTimestamp());
+        int end = io.readTimestamp("New end (yyyy-MM-dd HH:mm)", current.getEndTimestamp());
         if (end <= start)
         {
             Console.WriteLine("The end must be after the start.");
-            waitForEnter();
+            io.waitForEnter();
             return false;
         }
 
@@ -494,7 +498,7 @@ public class EventController : Controller
 
         bool result = eventRepo.updateMatch(current.getId(), updated);
         Console.WriteLine(result ? "Match updated." : "Match update failed.");
-        waitForEnter();
+        io.waitForEnter();
         return result;
     }
 
@@ -507,7 +511,7 @@ public class EventController : Controller
         if (events.Count == 0)
         {
             Console.WriteLine("No events are available.");
-            waitForEnter();
+            io.waitForEnter();
             return false;
         }
 
@@ -516,11 +520,11 @@ public class EventController : Controller
             printEventOptions(root, 0);
         }
 
-        Event? current = eventRepo.findEventById(readInt("Event ID to delete", events[0].getId()));
+        Event? current = eventRepo.findEventById(io.readInt("Event ID to delete", events[0].getId()));
         if (current == null)
         {
             Console.WriteLine("Event not found.");
-            waitForEnter();
+            io.waitForEnter();
             return false;
         }
 
@@ -529,13 +533,13 @@ public class EventController : Controller
         if (!string.Equals(confirmation, "y", StringComparison.OrdinalIgnoreCase))
         {
             Console.WriteLine("Deletion cancelled.");
-            waitForEnter();
+            io.waitForEnter();
             return false;
         }
 
         bool result = eventRepo.deleteEvent(current.getId());
         Console.WriteLine(result ? "Event deleted." : "Event deletion failed.");
-        waitForEnter();
+        io.waitForEnter();
         return result;
     }
 
@@ -548,7 +552,7 @@ public class EventController : Controller
         if (matches.Count == 0)
         {
             Console.WriteLine("No matches are available.");
-            waitForEnter();
+            io.waitForEnter();
             return false;
         }
 
@@ -557,11 +561,11 @@ public class EventController : Controller
             Console.WriteLine($"{m.getId()}. {m.getName()}");
         }
 
-        Match? current = eventRepo.findMatchById(readInt("Match ID to delete", matches[0].getId()));
+        Match? current = eventRepo.findMatchById(io.readInt("Match ID to delete", matches[0].getId()));
         if (current == null)
         {
             Console.WriteLine("Match not found.");
-            waitForEnter();
+            io.waitForEnter();
             return false;
         }
 
@@ -570,13 +574,13 @@ public class EventController : Controller
         if (!string.Equals(confirmation, "y", StringComparison.OrdinalIgnoreCase))
         {
             Console.WriteLine("Deletion cancelled.");
-            waitForEnter();
+            io.waitForEnter();
             return false;
         }
 
         bool result = eventRepo.deleteMatch(current.getId());
         Console.WriteLine(result ? "Match deleted." : "Match deletion failed.");
-        waitForEnter();
+        io.waitForEnter();
         return result;
     }
 
@@ -589,7 +593,7 @@ public class EventController : Controller
         if (matches.Count == 0)
         {
             Console.WriteLine("No matches are available.");
-            waitForEnter();
+            io.waitForEnter();
             return false;
         }
 
@@ -598,11 +602,11 @@ public class EventController : Controller
             Console.WriteLine($"{m.getId()}. {m.getName()}");
         }
 
-        Match? match = eventRepo.findMatchById(readInt("Match ID", matches[0].getId()));
+        Match? match = eventRepo.findMatchById(io.readInt("Match ID", matches[0].getId()));
         if (match == null)
         {
             Console.WriteLine("Match not found.");
-            waitForEnter();
+            io.waitForEnter();
             return false;
         }
 
@@ -612,16 +616,16 @@ public class EventController : Controller
             Console.WriteLine($"Seat {seat.id}: {status}");
         }
 
-        int seatId = readInt("Seat ID", match.stadiumMap.seats.FirstOrDefault()?.id ?? 1);
+        int seatId = io.readInt("Seat ID", match.stadiumMap.seats.FirstOrDefault()?.id ?? 1);
         if (match.stadiumMap.seats.All(s => s.id != seatId))
         {
             Console.WriteLine("Seat not found.");
-            waitForEnter();
+            io.waitForEnter();
             return false;
         }
 
         Console.WriteLine("Statuses: 1 - Free, 2 - Booked, 3 - Sold, 4 - Blocked");
-        SeatStatus newStatus = readInt("New status", 1) switch
+        SeatStatus newStatus = io.readInt("New status", 1) switch
         {
             2 => SeatStatus.Booked,
             3 => SeatStatus.Sold,
@@ -633,13 +637,13 @@ public class EventController : Controller
         if (owner == null)
         {
             Console.WriteLine("Event for this match not found.");
-            waitForEnter();
+            io.waitForEnter();
             return false;
         }
 
         bool result = owner.setSeatStatus(match.getId(), seatId, newStatus);
         Console.WriteLine(result ? "Seat status updated." : "Seat status is already set to this value.");
-        waitForEnter();
+        io.waitForEnter();
         return result;
     }
 
@@ -648,7 +652,7 @@ public class EventController : Controller
         string indent = new string(' ', depth * 2);
         if (component is Event e)
         {
-            Console.WriteLine($"{indent}Event {e.getId()}: {e.getName()} ({formatDate(e.getStartTimestamp())} - {formatDate(e.getEndTimestamp())})");
+            Console.WriteLine($"{indent}Event {e.getId()}: {e.getName()} ({DateFormat.format(e.getStartTimestamp())} - {DateFormat.format(e.getEndTimestamp())})");
             foreach (EventComponent child in e.getChildren())
             {
                 printEventTree(child, depth + 1);
@@ -656,7 +660,7 @@ public class EventController : Controller
         }
         else if (component is Match match)
         {
-            Console.WriteLine($"{indent}Match {match.getId()}: {match.getName()} ({formatDate(match.getStartTimestamp())})");
+            Console.WriteLine($"{indent}Match {match.getId()}: {match.getName()} ({DateFormat.format(match.getStartTimestamp())})");
             Console.WriteLine($"{indent}  Stadium map {match.stadiumMap.id}: {match.stadiumMap.name} ({match.stadiumMap.seats.Count} seats)");
         }
     }

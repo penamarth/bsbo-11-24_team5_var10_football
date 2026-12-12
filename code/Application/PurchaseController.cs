@@ -5,14 +5,17 @@ using FootballSystem.Events;
 using FootballSystem.Passes;
 using FootballSystem.Turnstiles;
 using FootballSystem.UI;
+using FootballSystem.Utils;
 
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 
-public class PurchaseController : Controller
+public class PurchaseController
 {
+    private readonly IUserInterface io;
+
     private const int BookingTimeoutSeconds = 300;
 
     private readonly PassRepository passRepo;
@@ -21,8 +24,9 @@ public class PurchaseController : Controller
     private readonly EmailService emailService;
 
     public PurchaseController(PassRepository passRepo, EventRepository eventRepo,
-        IBankAdapter bank, EmailService emailService)
+        IBankAdapter bank, EmailService emailService, IUserInterface io)
     {
+        this.io = io;
         this.passRepo = passRepo;
         this.eventRepo = eventRepo;
         this.bank = bank;
@@ -37,7 +41,7 @@ public class PurchaseController : Controller
         if (events.Count == 0)
         {
             Console.WriteLine("No events are open for sale right now.");
-            pause();
+            io.pause();
             return;
         }
 
@@ -62,7 +66,7 @@ public class PurchaseController : Controller
         if (seasonMatches.Count == 0)
         {
             Console.WriteLine("No matches left in this season.");
-            pause();
+            io.pause();
             return;
         }
 
@@ -72,7 +76,7 @@ public class PurchaseController : Controller
         if (map == null)
         {
             Console.WriteLine("Seat map is not available.");
-            pause();
+            io.pause();
             return;
         }
 
@@ -121,7 +125,7 @@ public class PurchaseController : Controller
             if (!checkBooking(seasonMatches, seatId.Value))
             {
                 Console.WriteLine("The seat reservation has expired, the purchase is cancelled.");
-                pause();
+                io.pause();
                 return;
             }
 
@@ -158,7 +162,7 @@ public class PurchaseController : Controller
 
         await sendTicketEmail(pass);
 
-        pause();
+        io.pause();
     }
 
     public Event? selectEvent(List<Event> events)
@@ -171,7 +175,7 @@ public class PurchaseController : Controller
             Console.WriteLine("===== EVENTS OPEN FOR SALE =====");
             for (int i = 0; i < events.Count; i++)
             {
-                Console.WriteLine($"{i + 1}. {events[i].getName()} ({formatDate(events[i].getStartTimestamp())} - {formatDate(events[i].getEndTimestamp())})");
+                Console.WriteLine($"{i + 1}. {events[i].getName()} ({DateFormat.format(events[i].getStartTimestamp())} - {DateFormat.format(events[i].getEndTimestamp())})");
             }
             Console.WriteLine("================================");
 
@@ -200,7 +204,7 @@ public class PurchaseController : Controller
         if (openMatches.Count == 0)
         {
             Console.WriteLine("No matches of this event are open for sale.");
-            pause();
+            io.pause();
             return null;
         }
 
@@ -210,7 +214,7 @@ public class PurchaseController : Controller
             Console.WriteLine($"===== MATCHES: {ev.getName()} =====");
             for (int i = 0; i < openMatches.Count; i++)
             {
-                Console.WriteLine($"{i + 1}. {openMatches[i].getName()} ({formatDate(openMatches[i].getStartTimestamp())})");
+                Console.WriteLine($"{i + 1}. {openMatches[i].getName()} ({DateFormat.format(openMatches[i].getStartTimestamp())})");
             }
             Console.WriteLine("===============================");
 
@@ -291,7 +295,7 @@ public class PurchaseController : Controller
         Console.WriteLine($"Event:          {ev.getName()}");
         Console.WriteLine(isSubscription
             ? $"Subscription:   all {matchCount} matches of the season"
-            : $"Match:          {match.getName()} ({formatDate(match.getStartTimestamp())})");
+            : $"Match:          {match.getName()} ({DateFormat.format(match.getStartTimestamp())})");
         Console.WriteLine($"Seat:           {seat.id} (sector {seat.sector}, row {seat.row}, place {seat.column})");
         Console.WriteLine($"Total price:    {price:F2}");
         Console.WriteLine("============================");
@@ -424,7 +428,7 @@ public class PurchaseController : Controller
             $"QR code:    {pass.QRCode}";
 
         if (pass is Ticket ticket) text += $"\nMatch ID:   {ticket.matchId}";
-        if (pass is Subscription subscription) text += $"\nSeason:     {formatDate(subscription.startTimestamp)} - {formatDate(subscription.endTimestamp)}";
+        if (pass is Subscription subscription) text += $"\nSeason:     {DateFormat.format(subscription.startTimestamp)} - {DateFormat.format(subscription.endTimestamp)}";
 
         return text;
     }

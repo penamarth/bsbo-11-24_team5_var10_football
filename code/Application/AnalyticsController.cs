@@ -11,8 +11,10 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 
-public class AnalyticsController : Controller, AnalyticsSubject
+public class AnalyticsController : AnalyticsSubject
 {
+    private readonly IUserInterface io;
+
     private readonly EventRepository eventRepo;
     private readonly PassRepository passRepo;
     private readonly List<AnalyticsObserver> reports = new();
@@ -20,8 +22,9 @@ public class AnalyticsController : Controller, AnalyticsSubject
     private List<Pass> analyticsPasses = new();
     private Report? analyticsReport;
 
-    public AnalyticsController(EventRepository eventRepo, PassRepository passRepo)
+    public AnalyticsController(EventRepository eventRepo, PassRepository passRepo, IUserInterface io)
     {
+        this.io = io;
         this.eventRepo = eventRepo;
         this.passRepo = passRepo;
         passRepo.PassChanged += refreshReports;
@@ -34,7 +37,7 @@ public class AnalyticsController : Controller, AnalyticsSubject
         List<Event> events = manageAnalytics();
         if (events.Count == 0)
         {
-            waitForEnter();
+            io.waitForEnter();
             return;
         }
 
@@ -48,20 +51,20 @@ public class AnalyticsController : Controller, AnalyticsSubject
         if (!int.TryParse(input, out int eventId))
         {
             Console.WriteLine("Invalid event ID.");
-            waitForEnter();
+            io.waitForEnter();
             return;
         }
 
         if (!selectEvent(eventId))
         {
-            waitForEnter();
+            io.waitForEnter();
             return;
         }
 
         Report? report = calculateMetrics();
         if (report == null)
         {
-            waitForEnter();
+            io.waitForEnter();
             return;
         }
 
@@ -77,7 +80,7 @@ public class AnalyticsController : Controller, AnalyticsSubject
                 break;
         }
 
-        waitForEnter();
+        io.waitForEnter();
     }
 
     public List<Event> manageAnalytics()

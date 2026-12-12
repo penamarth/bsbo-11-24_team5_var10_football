@@ -11,16 +11,19 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 
-public class RefundController : Controller
+public class RefundController
 {
+    private readonly IUserInterface io;
+
     private readonly PassRepository passRepo;
     private readonly EventRepository eventRepo;
     private readonly IBankAdapter bank;
     private readonly EmailService emailService;
 
     public RefundController(PassRepository passRepo, EventRepository eventRepo,
-        IBankAdapter bank, EmailService emailService)
+        IBankAdapter bank, EmailService emailService, IUserInterface io)
     {
+        this.io = io;
         this.passRepo = passRepo;
         this.eventRepo = eventRepo;
         this.bank = bank;
@@ -31,7 +34,7 @@ public class RefundController : Controller
     {
         ConsolePanes.log("RefundController.startRefund()");
 
-        int? passId = requestScan();
+        int? passId = io.requestScan();
         if (passId == null) return;
 
         bool refundAllowed = passRepo.checkRefundEligibility(passId.Value);
@@ -39,7 +42,7 @@ public class RefundController : Controller
         {
             Console.WriteLine("Refund isn't allowed, do you wish to scan some other pass (y/N)?");
             if (Console.ReadLine() != "y") return;
-            passId = requestScan();
+            passId = io.requestScan();
             if (passId == null) return;
             refundAllowed = passRepo.checkRefundEligibility(passId.Value);
         }
@@ -85,7 +88,7 @@ public class RefundController : Controller
         refundStrategy.releaseSeats(pass, eventRepo);
 
         await giveReceipt(pass);
-        waitForEnter();
+        io.waitForEnter();
     }
 
     public bool showRefundDetails(Pass pass)

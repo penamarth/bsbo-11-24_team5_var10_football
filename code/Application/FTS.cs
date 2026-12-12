@@ -21,11 +21,12 @@ public class FTS : AnalyticsSubject
         ITurnstileAdapter turnstiles, EmailService emailService)
     {
         ConsolePanes.log("FTS.create()");
-        entryController = new(passRepo, eventRepo, turnstiles);
-        purchaseController = new(passRepo, eventRepo, bank, emailService);
-        refundController = new(passRepo, eventRepo, bank, emailService);
-        analyticsController = new(eventRepo, passRepo);
-        eventController = new(eventRepo);
+        IUserInterface io = new ConsoleIO();
+        entryController = new(passRepo, eventRepo, turnstiles, io);
+        purchaseController = new(passRepo, eventRepo, bank, emailService, io);
+        refundController = new(passRepo, eventRepo, bank, emailService, io);
+        analyticsController = new(eventRepo, passRepo, io);
+        eventController = new(eventRepo, io);
     }
 
     public async Task run()
