@@ -66,6 +66,27 @@ public class Event : EventComponent
         return children;
     }
 
+    public Event? findEventById(int eventId)
+    {
+        ConsolePanes.log($"Event.findEventById(id={eventId})");
+
+        foreach (Event nested in children.OfType<Event>())
+        {
+            if (nested.getId() == eventId)
+            {
+                return nested;
+            }
+
+            Event? found = nested.findEventById(eventId);
+            if (found != null)
+            {
+                return found;
+            }
+        }
+
+        return null;
+    }
+
     public Match? findMatchById(int matchId)
     {
         ConsolePanes.log($"Event.findMatchById(matchId={matchId})");
@@ -88,6 +109,28 @@ public class Event : EventComponent
         }
 
         return null;
+    }
+
+    public List<Event> getAllEvents()
+    {
+        ConsolePanes.log("Event.getAllEvents()");
+        List<Event> result = new() { this };
+        foreach (Event nested in children.OfType<Event>())
+        {
+            result.AddRange(nested.getAllEvents());
+        }
+        return result;
+    }
+
+    public List<Match> getAllMatches()
+    {
+        ConsolePanes.log("Event.getAllMatches()");
+        List<Match> result = children.OfType<Match>().ToList();
+        foreach (Event nested in children.OfType<Event>())
+        {
+            result.AddRange(nested.getAllMatches());
+        }
+        return result;
     }
 
     public bool setSeatStatus(int matchId, int seatId, SeatStatus status)

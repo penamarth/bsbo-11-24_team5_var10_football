@@ -32,13 +32,16 @@ public class Report : AnalyticsObserver
         this.passes = passes;
     }
 
+    public void setPasses(List<Pass> passes)
+    {
+        this.passes = passes;
+    }
+
     public void update(int eventId, int ticketsSold, double revenue)
     {
         ConsolePanes.log($"Report.update(eventId={eventId}, ticketsSold={ticketsSold}, revenue={revenue:F2})");
         this.eventId = eventId;
-        this.ticketsSold = ticketsSold;
-        totalRevenue = revenue;
-        updatedAt = (int)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        calculateMetrics();
     }
 
     public void calculateMetrics()
